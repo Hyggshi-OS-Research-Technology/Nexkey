@@ -33,8 +33,8 @@ with CMake.
 
 ## Features
 
-- **100% Native Direct Typing (Non-preedit)**: Eliminates annoying underlines while typing. Characters appear directly and immediately in the document (VS Code, Chrome, terminals, LibreOffice), avoiding input latency and visual clutter.
-- **Ultra High Performance**: Leverages instant SurroundingText & key forwarding optimized for high-speed Linux applications across X11 & Wayland.
+- **Safe Direct Typing**: Sends text directly without an underline when the focused application provides a surrounding-text replacement protocol through Fcitx5 or IBus. NexKey automatically keeps a preedit in applications that cannot replace a prior character safely.
+- **Per-Application Learning**: Learns an application that lacks safe replacement and remembers its `preedit` rule; the rule remains editable in Settings.
 - **System Tray Quick Settings**: Right-click the NexKey tray icon for instant toggles: output charset, spell check, macros, capitalized macro, non-Vietnamese auto-restore, custom dictionary, and the smart emoji picker.
 - **Per-Application Rules (App Rules)**: Assign dedicated input modes per application or window (e.g. `code` → `telex`, `gnome-terminal` → `off`, `firefox` → `vni`).
 - **Backup & Restore**: Export and import complete configurations via JSON files with selective component filtering: Main Settings, Macros, Custom Keymaps, App Rules, and Custom Dictionary.
@@ -42,7 +42,7 @@ with CMake.
 - **Keyboard Presets**: Built-in support for popular layouts: Telex, Simple Telex, VNI, VIQR, and Microsoft layout with one-click preset switching.
 - **Smart Emoji Picker**: Fast emoji search with fuzzy matching and a 9-recent-emoji history row with instant clipboard copying.
 - **Intelligent Error Correction & Fallback**: Automatically restores non-Vietnamese words (Auto Non-VN Restore) so foreign and English words (e.g. `windows`, `jazz`) are never corrupted.
-- **Linux Native & Stable**: Seamlessly compatible with Wayland, X11, Chromium, Electron, and Wine. Zero character loss on space or window focus changes.
+- **Linux Native**: Supports Wayland and X11 through Fcitx5 or IBus, with safe fallback for clients that cannot support direct replacement.
 
 ## Quick Settings (System Tray)
 
@@ -56,7 +56,7 @@ Right-click the NexKey system tray icon to access quick settings:
 | **Capitalize Macro** | Auto-capitalize macro expansions when shorthand is capitalized | On |
 | **Auto Non-VN Restore** | Automatically restore non-Vietnamese words | On |
 | **Custom Dictionary** | Use personal custom dictionary | Off |
-| **Direct Typing** | Direct typing without preedit underline (Non-preedit) | On |
+| **Direct Typing** | Direct typing without a preedit underline where the application supports safe replacement; otherwise NexKey automatically uses preedit | Off |
 | **Emoji Picker...** | Open the smart emoji picker dialog | — |
 
 ## Requirements
@@ -154,8 +154,8 @@ The Fcitx5 panel icon shows `VN` in Vietnamese mode and `EN` in English mode.
 
 ```bash
 ./scripts/package-appimage.sh
-./dist/NexKey-2.0.0-x86_64.AppImage            # tray icon and settings window
-./dist/NexKey-2.0.0-x86_64.AppImage --settings # open the settings window
+./dist/NexKey-2.1.1-x86_64.AppImage            # tray icon and settings window
+./dist/NexKey-2.1.1-x86_64.AppImage --settings # open the settings window
 ```
 
 The script builds a Release tree, installs it into an AppDir without the
@@ -166,7 +166,7 @@ so both the tray application and the bundled addon work straight from the image.
 
 The image is self contained apart from the FUSE runtime: on Ubuntu 24.04
 install `libfuse2t64`, or extract it once with
-`./NexKey-2.0.0-x86_64.AppImage --appimage-extract`.
+`./NexKey-2.1.1-x86_64.AppImage --appimage-extract`.
 
 Both the `.deb` and the `.AppImage` are uploaded as artifacts by CI. See
 [docs/PACKAGING.md](docs/PACKAGING.md) for every option, the file layout and the

@@ -29,6 +29,10 @@ void Engine::set_options(const Options& options)
 
 void Engine::recompute()
 {
+    if (m_literal_mode) {
+        m_preedit = m_raw;
+        return;
+    }
     m_preedit = render(m_raw);
 }
 
@@ -37,6 +41,7 @@ void Engine::reset_state()
     m_raw.clear();
     m_preedit.clear();
     m_history.clear();
+    m_literal_mode = false;
 }
 
 void Engine::discard()
@@ -46,8 +51,18 @@ void Engine::discard()
 
 namespace {
 
+std::string lower_ascii(std::string_view text)
+{
+    std::string result(text);
+    for (char& c : result) {
+        c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+    }
+    return result;
+}
+
 /// Render a word of raw keystrokes with an explicit option set.
-std::string render_with(std::string_view raw, const Options& options)
+std::string render_with(std::string_view raw, const Options& options,
+                        const std::unordered_set<std::string>* custom_dictionary = nullptr)
 {
     if (raw.empty()) {
         return {};
@@ -56,11 +71,15 @@ std::string render_with(std::string_view raw, const Options& options)
         return std::string(raw);
     }
     const auto word = detail::parse(options.method, raw, options);
+    const auto rendered = Converter::encode(options.encoding, detail::compose_word(word, options));
+    const bool custom = custom_dictionary != nullptr && options.custom_dict &&
+                        (custom_dictionary->contains(lower_ascii(raw)) ||
+                         custom_dictionary->contains(lower_ascii(rendered)));
     if (options.english_fallback && !word.escaped &&
-        !detail::is_plausible(word.to_letters())) {
+        !detail::is_plausible(word.to_letters()) && !custom) {
         return std::string(raw);
     }
-    return Converter::encode(options.encoding, detail::compose_word(word, options));
+    return rendered;
 }
 
 bool contains(const std::vector<Candidate>& candidates, const std::string& text)
@@ -123,7 +142,18 @@ std::string expand_macro_text(std::string text, std::string_view raw, const Opti
 
 std::string Engine::render(std::string_view raw) const
 {
-    return render_with(raw, m_options);
+    return render_with(raw, m_options, &m_custom_dictionary);
+}
+
+void Engine::set_custom_dictionary(std::vector<std::string> words)
+{
+    m_custom_dictionary.clear();
+    for (auto& word : words) {
+        if (!word.empty()) {
+            m_custom_dictionary.insert(lower_ascii(word));
+        }
+    }
+    recompute();
 }
 
 std::vector<Candidate> Engine::candidates() const
@@ -144,7 +174,7 @@ std::vector<Candidate> Engine::candidates() const
         alternative.tone_style = m_options.tone_style == ToneStyle::Modern
                                      ? ToneStyle::Traditional
                                      : ToneStyle::Modern;
-        if (const auto text = render_with(m_raw, alternative); !contains(result, text)) {
+        if (const auto text = render_with(m_raw, alternative, &m_custom_dictionary); !contains(result, text)) {
             result.push_back(Candidate{text, std::string(to_string(alternative.tone_style))});
         }
     }
@@ -318,7 +348,75 @@ Step Engine::backspace()
     }
 
     const auto previous_preedit = m_preedit;
+    // When english_fallback has turned a word into plain raw ASCII (e.g.
+    // "dds"), Backspace should erase only the last character and keep the word
+    // literal instead of resurrecting a diacritic ("đ") and forcing a
+    // multi-character rewrite.
+    if (m_literal_mode ||
+        (m_options.english_fallback && m_raw.size() >= 2 && m_raw == m_preedit &&
+         !plausible(m_raw))) {
+        m_literal_mode = true;
+        m_raw.pop_back();
+        if (!m_history.empty()) {
+            m_history.pop_back();
+        }
+        recompute();
+        if (m_raw.empty()) {
+            m_literal_mode = false;
+        }
+        return Step{std::string{}, m_preedit, true};
+    }
     if (m_options.smart_backspace && !m_history.empty()) {
+        // A Telex vowel may need several physical keys (e e j f -> ề),
+        // but it is one visible character. Prefer the newest earlier raw
+        // state whose rendered text has that final character removed. This
+        // makes Backspace remove ề/ế/ê as a whole instead of exposing an
+        // intermediate ê that the user did not ask to keep.
+        auto visible = Converter::decode(m_options.encoding, previous_preedit);
+        if (!visible.empty()) {
+            visible.pop_back();
+            const std::string without_last = Converter::encode(m_options.encoding, visible);
+            for (std::size_t index = m_history.size(); index > 0; --index) {
+                const std::string& candidate_raw = m_history[index - 1];
+                if (render(candidate_raw) == without_last) {
+                    m_raw = candidate_raw;
+                    m_history.resize(index - 1);
+                    recompute();
+                    return Step{std::string{}, m_preedit, true};
+                }
+            }
+            if (without_last.empty()) {
+                m_raw.clear();
+                m_history.clear();
+                recompute();
+                return Step{std::string{}, m_preedit, true};
+            }
+        }
+        // If the last two Telex keys form one modified vowel (e.g. "oo" ->
+        // "ô" or "ee" -> "ê"), Backspace removes that visible vowel as one
+        // unit instead of exposing the intermediate plain vowel ("o"/"e").
+        const bool is_telex_method =
+            m_options.method == Method::Telex ||
+            m_options.method == Method::SimpleTelex ||
+            m_options.method == Method::Microsoft;
+        if (is_telex_method && m_raw.size() >= 2) {
+            const char last = static_cast<char>(std::tolower(static_cast<unsigned char>(m_raw.back())));
+            const char before = static_cast<char>(std::tolower(static_cast<unsigned char>(m_raw[m_raw.size() - 2])));
+            const bool doubled_vowel = last == before &&
+                (last == 'a' || last == 'e' || last == 'o');
+            if (doubled_vowel) {
+                m_raw = std::move(m_history.back());
+                m_history.pop_back();
+                if (!m_history.empty()) {
+                    m_raw = std::move(m_history.back());
+                    m_history.pop_back();
+                } else {
+                    m_raw.clear();
+                }
+                recompute();
+                return Step{std::string{}, m_preedit, true};
+            }
+        }
         m_raw = std::move(m_history.back());
         m_history.pop_back();
         recompute();

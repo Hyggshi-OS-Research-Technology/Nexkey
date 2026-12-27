@@ -10,7 +10,7 @@
 namespace nexkey {
 
 inline constexpr std::string_view kProgramName{"NexKey"};
-inline constexpr std::string_view kVersion{"2.0.0"};
+inline constexpr std::string_view kVersion{"2.1.1"};
 
 /// Input method used to turn keystrokes into Vietnamese text.
 enum class Method : std::uint8_t {
@@ -64,6 +64,8 @@ struct Options {
     bool capitalize_macro{true};
     /// Enable custom personal dictionary.
     bool custom_dict{false};
+    /// Remember applications where direct replacement is not reliable.
+    bool auto_learn_apps{true};
 
     friend constexpr bool operator==(const Options&, const Options&) = default;
 };

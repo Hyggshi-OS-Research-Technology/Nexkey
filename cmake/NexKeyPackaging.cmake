@@ -38,6 +38,7 @@ if(NEXKEY_INSTALL_DOCS)
         ${CMAKE_CURRENT_SOURCE_DIR}/docs/PACKAGING.md
         ${CMAKE_CURRENT_SOURCE_DIR}/docs/FCITX5.md
         ${CMAKE_CURRENT_SOURCE_DIR}/docs/IBUS.md
+        ${CMAKE_CURRENT_SOURCE_DIR}/docs/UINPUT.md
         DESTINATION ${CMAKE_INSTALL_DOCDIR}
     )
 endif()
@@ -86,6 +87,9 @@ if(Fcitx5Core_FOUND)
 endif()
 if(IBus_FOUND)
     string(APPEND _nexkey_depends ", libibus-1.0-5")
+endif()
+if(TARGET nexkey-uinput-server)
+    string(APPEND _nexkey_depends ", libevdev2")
 endif()
 
 find_program(NEXKEY_FILE_TOOL NAMES file)

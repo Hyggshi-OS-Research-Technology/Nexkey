@@ -21,7 +21,7 @@ TEST(status_roundtrip)
     status.surrounding_capability = true;
     status.surrounding_valid = false;
     status.recent_mismatches = 2;
-    status.addon_version = "2.0.0";
+    status.addon_version = "2.1.1";
     status.addon_build = std::string(nexkey::build_id());
     status.updated = 1730000000;
     status.last_learned = "code";

@@ -31,6 +31,7 @@ signals:
 
 private slots:
     void applyPreset(nexkey::Method method);
+    void refreshInputOutputPreview();
     void exportJson();
     void importJson();
     void addAppRule();
@@ -50,6 +51,8 @@ private:
     QComboBox* m_method{};
     QComboBox* m_toneStyle{};
     QComboBox* m_encoding{};
+    QLabel* m_inputPreview{};
+    QLabel* m_outputPreview{};
     QCheckBox* m_directTyping{};
     QCheckBox* m_smartBackspace{};
     QCheckBox* m_englishFallback{};
@@ -57,8 +60,16 @@ private:
     QCheckBox* m_macroEnabled{};
     QCheckBox* m_capitalizeMacro{};
     QCheckBox* m_customDict{};
+    QCheckBox* m_autoLearnApps{};
     QCheckBox* m_bracketShortcuts{};
     QCheckBox* m_candidates{};
+
+    // Personal dictionary
+    QLineEdit* m_dictionaryFilter{};
+    QLineEdit* m_dictionaryWord{};
+    QListWidget* m_dictionaryList{};
+    QPushButton* m_addDictionaryWord{};
+    QPushButton* m_removeDictionaryWord{};
 
     QLineEdit* m_timeFormat{};
     QLineEdit* m_dateFormat{};

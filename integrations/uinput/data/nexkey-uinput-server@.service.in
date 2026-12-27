@@ -1,0 +1,32 @@
+[Unit]
+Description=NexKey uinput helper for %i
+After=systemd-modules-load.service
+Wants=systemd-modules-load.service
+
+[Service]
+Type=simple
+ExecStart=@CMAKE_INSTALL_FULL_BINDIR@/nexkey-uinput-server -u %i
+Restart=on-failure
+RestartSec=1
+
+# Root is only needed to open /dev/uinput. Everything else is dropped.
+# CAP_SYS_PTRACE lets the server check which program is on the other end.
+CapabilityBoundingSet=CAP_SYS_NICE CAP_SYS_PTRACE
+AmbientCapabilities=CAP_SYS_NICE CAP_SYS_PTRACE
+NoNewPrivileges=yes
+DevicePolicy=closed
+DeviceAllow=/dev/uinput rw
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+ProtectKernelModules=yes
+ProtectKernelTunables=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_UNIX
+RestrictNamespaces=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+
+[Install]
+WantedBy=multi-user.target

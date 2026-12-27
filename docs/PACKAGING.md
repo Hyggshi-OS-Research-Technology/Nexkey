@@ -55,7 +55,7 @@ The maintainer scripts do the following:
 ### Dependencies
 
 ```bash
-sudo apt install ./nexkey_2.0.0_amd64.deb
+sudo apt install ./nexkey_2.1.1_amd64.deb
 ```
 
 The runtime dependencies are a fixed, portable list derived from the components
@@ -182,9 +182,9 @@ enabled, which keeps the image from silently shipping without Qt libraries.
 ### Running the image
 
 ```bash
-chmod +x dist/NexKey-2.0.0-x86_64.AppImage
-./dist/NexKey-2.0.0-x86_64.AppImage             # tray icon + settings window
-./dist/NexKey-2.0.0-x86_64.AppImage --settings  # open the settings window
+chmod +x dist/NexKey-2.1.1-x86_64.AppImage
+./dist/NexKey-2.1.1-x86_64.AppImage             # tray icon + settings window
+./dist/NexKey-2.1.1-x86_64.AppImage --settings  # open the settings window
 ```
 
 `AppRun` prepares the environment before starting the application:

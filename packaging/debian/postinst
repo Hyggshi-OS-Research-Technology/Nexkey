@@ -29,7 +29,10 @@ NexKey installed.
 
 Next steps:
   1. Add "NexKey" to the input method list of Fcitx5 or IBus.
-  2. The tray icon starts with your next session. Turn it off in
+  2. For direct typing (no underline) without garbled text, run once:
+       sudo systemctl enable --now nexkey-uinput-server@$USER.service
+     See /usr/share/doc/nexkey/UINPUT.md if it is installed.
+  3. The tray icon starts with your next session. Turn it off in
      Settings -> Interface -> "Start automatically when I sign in".
 MESSAGE
 

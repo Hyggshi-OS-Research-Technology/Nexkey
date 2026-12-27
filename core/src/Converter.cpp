@@ -256,7 +256,7 @@ std::u32string decode_viqr(std::string_view bytes)
                     progress = true;
                 }
             }
-            if (tone == Tone::None && is_vowel(base)) {
+            if (next < bytes.size() && tone == Tone::None && is_vowel(base)) {
                 if (const auto candidate = viqr_tone(bytes[next])) {
                     tone = *candidate;
                     ++next;

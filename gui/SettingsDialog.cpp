@@ -7,6 +7,9 @@
 #include "Diagnostics.hpp"
 #include "QtHelpers.hpp"
 
+#include "nexkey/Converter.hpp"
+#include "nexkey/Engine.hpp"
+
 #include <QCheckBox>
 #include <QComboBox>
 #include <QClipboard>
@@ -37,6 +40,7 @@
 #include <QUrl>
 #include <QVBoxLayout>
 
+#include <algorithm>
 #include <utility>
 #include <vector>
 
@@ -156,11 +160,28 @@ SettingsDialog::SettingsDialog(const nexkey::Settings& settings, QWidget* parent
     auto* inputLayout = new QVBoxLayout(inputPage);
     prepare_page_layout(inputLayout);
 
-    auto* inputForm = new QFormLayout();
-    inputForm->addRow(tr("Input method (Kiểu gõ)"), m_method);
-    inputForm->addRow(tr("Tone placement (Đặt dấu)"), m_toneStyle);
-    inputForm->addRow(tr("Output charset (Bảng mã)"), m_encoding);
-    inputLayout->addLayout(inputForm);
+    auto* inputGroup = new QGroupBox(tr("Input (Phím gõ)"), inputPage);
+    auto* inputForm = new QFormLayout(inputGroup);
+    inputForm->addRow(tr("Kiểu gõ"), m_method);
+    inputForm->addRow(tr("Vị trí dấu"), m_toneStyle);
+    m_inputPreview = new QLabel(inputGroup);
+    m_inputPreview->setWordWrap(true);
+    inputForm->addRow(tr("Gõ thử"), m_inputPreview);
+    inputLayout->addWidget(inputGroup);
+
+    auto* outputGroup = new QGroupBox(tr("Output (Văn bản gửi đến ứng dụng)"), inputPage);
+    auto* outputForm = new QFormLayout(outputGroup);
+    outputForm->addRow(tr("Bảng mã"), m_encoding);
+    m_outputPreview = new QLabel(outputGroup);
+    m_outputPreview->setWordWrap(true);
+    m_outputPreview->setTextInteractionFlags(Qt::TextSelectableByMouse);
+    outputForm->addRow(tr("Kết quả"), m_outputPreview);
+    auto* outputHelp = new QLabel(
+        tr("Unicode phù hợp ứng dụng hiện đại. TCVN3 và VIQR dùng khi trao đổi dữ liệu cũ."),
+        outputGroup);
+    outputHelp->setWordWrap(true);
+    outputForm->addRow(QString{}, outputHelp);
+    inputLayout->addWidget(outputGroup);
 
     auto* presetGroup = new QGroupBox(tr("Preset bàn phím (Keyboard Presets)"), inputPage);
     auto* presetLayout = new QHBoxLayout(presetGroup);
@@ -182,15 +203,24 @@ SettingsDialog::SettingsDialog(const nexkey::Settings& settings, QWidget* parent
     inputLayout->addWidget(presetGroup);
     inputLayout->addStretch();
 
+    connect(m_method, &QComboBox::currentIndexChanged, this,
+            &SettingsDialog::refreshInputOutputPreview);
+    connect(m_toneStyle, &QComboBox::currentIndexChanged, this,
+            &SettingsDialog::refreshInputOutputPreview);
+    connect(m_encoding, &QComboBox::currentIndexChanged, this,
+            &SettingsDialog::refreshInputOutputPreview);
+
     // ==========================================
     // 2. ENGINE TAB (Bộ gõ & Tính năng)
     // ==========================================
-    m_directTyping = new QCheckBox(tr("Direct typing (Gõ trực tiếp, không gạch chân - Non-preedit)"), this);
+    m_directTyping = new QCheckBox(
+        tr("Gõ trực tiếp không gạch chân khi ứng dụng hỗ trợ thay chữ"), this);
     m_englishFallback = new QCheckBox(tr("Auto Non-VN Restore (Tự động khôi phục khi gõ từ ngoại lai)"), this);
     m_spellCheck = new QCheckBox(tr("Spell Check (Kiểm tra lỗi chính tả bằng từ điển)"), this);
     m_macroEnabled = new QCheckBox(tr("Macro (Bật/tắt gõ tắt)"), this);
     m_capitalizeMacro = new QCheckBox(tr("Capitalize Macro (Tự động viết hoa từ gõ tắt)"), this);
     m_customDict = new QCheckBox(tr("Custom Dictionary (Sử dụng từ điển cá nhân)"), this);
+    m_autoLearnApps = new QCheckBox(tr("Tự nhận biết và ghi nhớ ứng dụng cần gõ ổn định"), this);
     m_smartBackspace = new QCheckBox(tr("Smart backspace (Xóa thông minh theo âm tiết)"), this);
     m_bracketShortcuts = new QCheckBox(tr("Telex bracket shortcuts ([ { cho ơ ư)"), this);
     m_candidates = new QCheckBox(tr("Show the word selection window (Cửa sổ gợi ý từ)"), this);
@@ -212,13 +242,13 @@ SettingsDialog::SettingsDialog(const nexkey::Settings& settings, QWidget* parent
     typingLayout->addWidget(m_smartBackspace);
     typingLayout->addWidget(m_bracketShortcuts);
     typingLayout->addWidget(m_candidates);
+    typingLayout->addWidget(m_autoLearnApps);
     engineLayout->addWidget(typingGroup);
 
     auto* macroGroup = new QGroupBox(tr("Gõ tắt và từ điển"), enginePage);
     auto* macroLayout = new QVBoxLayout(macroGroup);
     macroLayout->addWidget(m_macroEnabled);
     macroLayout->addWidget(m_capitalizeMacro);
-    macroLayout->addWidget(m_customDict);
     engineLayout->addWidget(macroGroup);
 
     auto* macroFmtGroup = new QGroupBox(tr("Gõ tắt $TIME / $DATE Format"), enginePage);
@@ -229,13 +259,75 @@ SettingsDialog::SettingsDialog(const nexkey::Settings& settings, QWidget* parent
     engineLayout->addStretch();
 
     // ==========================================
-    // 3. APP RULES TAB (Chế độ theo ứng dụng)
+    // 3. PERSONAL DICTIONARY TAB
+    // ==========================================
+    auto* dictionaryPage = new QWidget(this);
+    auto* dictionaryLayout = new QVBoxLayout(dictionaryPage);
+    prepare_page_layout(dictionaryLayout);
+    auto* dictionaryDescription = new QLabel(
+        tr("Từ trong từ điển cá nhân được giữ nguyên khi bật tự động khôi phục từ ngoại lai. "
+           "Dùng cho tên riêng, thuật ngữ kỹ thuật và từ bạn thường dùng."), dictionaryPage);
+    dictionaryDescription->setWordWrap(true);
+    dictionaryLayout->addWidget(dictionaryDescription);
+    dictionaryLayout->addWidget(m_customDict);
+
+    auto* filterRow = new QHBoxLayout();
+    filterRow->addWidget(new QLabel(tr("Tìm:"), dictionaryPage));
+    m_dictionaryFilter = new QLineEdit(dictionaryPage);
+    m_dictionaryFilter->setPlaceholderText(tr("Tìm từ..."));
+    filterRow->addWidget(m_dictionaryFilter, 1);
+    dictionaryLayout->addLayout(filterRow);
+
+    auto* addRow = new QHBoxLayout();
+    addRow->addWidget(new QLabel(tr("Từ:"), dictionaryPage));
+    m_dictionaryWord = new QLineEdit(dictionaryPage);
+    m_dictionaryWord->setPlaceholderText(tr("Từ, ví dụ: kubernetes"));
+    m_addDictionaryWord = new QPushButton(tr("Thêm"), dictionaryPage);
+    addRow->addWidget(m_dictionaryWord, 1);
+    addRow->addWidget(m_addDictionaryWord);
+    dictionaryLayout->addLayout(addRow);
+
+    m_dictionaryList = new QListWidget(dictionaryPage);
+    m_dictionaryList->setSelectionMode(QAbstractItemView::ExtendedSelection);
+    dictionaryLayout->addWidget(m_dictionaryList, 1);
+    m_removeDictionaryWord = new QPushButton(tr("Xóa từ đã chọn"), dictionaryPage);
+    dictionaryLayout->addWidget(m_removeDictionaryWord, 0, Qt::AlignLeft);
+
+    const auto filterDictionary = [this](const QString& filter) {
+        const QString needle = filter.trimmed();
+        for (int row = 0; row < m_dictionaryList->count(); ++row) {
+            auto* item = m_dictionaryList->item(row);
+            item->setHidden(!needle.isEmpty() && !item->text().contains(needle, Qt::CaseInsensitive));
+        }
+    };
+    connect(m_dictionaryFilter, &QLineEdit::textChanged, this, filterDictionary);
+    const auto addDictionaryWord = [this, filterDictionary] {
+        const QString word = m_dictionaryWord->text().trimmed();
+        if (word.isEmpty()) return;
+        for (int row = 0; row < m_dictionaryList->count(); ++row) {
+            if (m_dictionaryList->item(row)->text().compare(word, Qt::CaseInsensitive) == 0) {
+                m_dictionaryList->setCurrentRow(row);
+                return;
+            }
+        }
+        m_dictionaryList->addItem(word);
+        m_dictionaryWord->clear();
+        filterDictionary(m_dictionaryFilter->text());
+    };
+    connect(m_addDictionaryWord, &QPushButton::clicked, this, addDictionaryWord);
+    connect(m_dictionaryWord, &QLineEdit::returnPressed, this, addDictionaryWord);
+    connect(m_removeDictionaryWord, &QPushButton::clicked, this, [this] {
+        qDeleteAll(m_dictionaryList->selectedItems());
+    });
+
+    // ==========================================
+    // 4. APP RULES TAB (Chế độ theo ứng dụng)
     // ==========================================
     auto* appPage = new QWidget(this);
     auto* appLayout = new QVBoxLayout(appPage);
     prepare_page_layout(appLayout);
-    auto* appDesc = new QLabel(tr("Gán chế độ gõ riêng cho từng ứng dụng. Chế độ \"preedit\" dùng gạch chân (ổn định "
-                                   "cho Chrome/Electron), \"direct\" gõ trực tiếp, \"off\" tắt bộ gõ:"), appPage);
+    auto* appDesc = new QLabel(tr("Gán chế độ gõ riêng cho từng ứng dụng. NexKey tự ghi nhớ \"preedit\" khi ứng dụng "
+                                   "không hỗ trợ thay chữ an toàn. Bạn có thể sửa hoặc xóa quy tắc tại đây."), appPage);
     appDesc->setWordWrap(true);
     appLayout->addWidget(appDesc);
 
@@ -377,8 +469,8 @@ SettingsDialog::SettingsDialog(const nexkey::Settings& settings, QWidget* parent
     aboutLayout->addSpacing(10);
 
     auto* about = new QLabel(tr("Bộ gõ tiếng Việt thông minh cho Linux.\n"
-                                "Gõ trực tiếp (Non-preedit, không gạch chân).\n"
-                                "Hỗ trợ Uinput, Wayland & X11, App Rules, Macros, Smart Emoji."),
+                                "Gõ trực tiếp khi ứng dụng hỗ trợ thay chữ; tự chuyển preedit an toàn.\n"
+                                "Hỗ trợ Wayland & X11, App Rules, Macros, Smart Emoji."),
                              aboutPage);
     about->setAlignment(Qt::AlignCenter);
     about->setWordWrap(true);
@@ -462,6 +554,9 @@ SettingsDialog::SettingsDialog(const nexkey::Settings& settings, QWidget* parent
         {tr("Tính năng"), enginePage,
          themed_icon({QStringLiteral("preferences-system"), QStringLiteral("applications-system")}, st,
                      QStyle::SP_ComputerIcon)},
+        {tr("Từ điển"), dictionaryPage,
+         themed_icon({QStringLiteral("accessories-dictionary"), QStringLiteral("text-x-generic")}, st,
+                     QStyle::SP_FileDialogContentsView)},
         {tr("Ứng dụng"), appPage,
          themed_icon({QStringLiteral("view-app-grid-symbolic"), QStringLiteral("applications-all"),
                       QStringLiteral("applications-other")},
@@ -560,6 +655,34 @@ void SettingsDialog::applyPreset(nexkey::Method method)
     }
 }
 
+void SettingsDialog::refreshInputOutputPreview()
+{
+    if (m_method == nullptr || m_toneStyle == nullptr || m_encoding == nullptr ||
+        m_inputPreview == nullptr || m_outputPreview == nullptr) {
+        return;
+    }
+    nexkey::Options options;
+    options.method = static_cast<nexkey::Method>(m_method->currentData().toInt());
+    options.tone_style = static_cast<nexkey::ToneStyle>(m_toneStyle->currentData().toInt());
+    options.encoding = nexkey::Encoding::Unicode;
+    options.english_fallback = false;
+    nexkey::Engine engine(options);
+    const std::string raw = options.method == nexkey::Method::Vni ? "tie6ng1 viet6j"
+                             : options.method == nexkey::Method::Viqr ? "tie^'ng Vie^.t"
+                                                                        : "tieengs Vieetj";
+    const std::string unicode = engine.render(raw);
+    m_inputPreview->setText(tr("%1 → %2")
+                                 .arg(QString::fromStdString(raw),
+                                      QString::fromUtf8(unicode.data(), static_cast<int>(unicode.size()))));
+
+    const auto encoding = static_cast<nexkey::Encoding>(m_encoding->currentData().toInt());
+    const std::string encoded = nexkey::Converter::convert(unicode, nexkey::Encoding::Unicode, encoding);
+    const QString visible = nexkey::Converter::is_unicode(encoding)
+                                ? QString::fromUtf8(encoded.data(), static_cast<int>(encoded.size()))
+                                : QString::fromLatin1(encoded.data(), static_cast<int>(encoded.size()));
+    m_outputPreview->setText(visible);
+}
+
 void SettingsDialog::load(const nexkey::Settings& settings)
 {
     m_settings = settings;
@@ -574,8 +697,29 @@ void SettingsDialog::load(const nexkey::Settings& settings)
     m_macroEnabled->setChecked(settings.options.macro_enabled);
     m_capitalizeMacro->setChecked(settings.options.capitalize_macro);
     m_customDict->setChecked(settings.options.custom_dict);
+    m_autoLearnApps->setChecked(settings.options.auto_learn_apps);
     m_bracketShortcuts->setChecked(settings.options.bracket_shortcuts);
     m_candidates->setChecked(settings.options.candidates);
+    refreshInputOutputPreview();
+
+    m_dictionaryList->clear();
+    std::vector<QString> words;
+    for (const auto& word : settings.custom_dictionary) {
+        const auto text = QString::fromStdString(word).trimmed();
+        const bool duplicate = std::any_of(words.begin(), words.end(), [&text](const QString& existing) {
+            return existing.compare(text, Qt::CaseInsensitive) == 0;
+        });
+        if (!text.isEmpty() && !duplicate) {
+            words.push_back(text);
+        }
+    }
+    std::sort(words.begin(), words.end(), [](const QString& a, const QString& b) {
+        return QString::compare(a, b, Qt::CaseInsensitive) < 0;
+    });
+    for (const auto& word : words) {
+        m_dictionaryList->addItem(word);
+    }
+    m_dictionaryFilter->clear();
 
     m_timeFormat->setText(QString::fromStdString(settings.time_format));
     m_dateFormat->setText(QString::fromStdString(settings.date_format));
@@ -608,6 +752,7 @@ nexkey::Settings SettingsDialog::settings() const
     result.options.macro_enabled = m_macroEnabled->isChecked();
     result.options.capitalize_macro = m_capitalizeMacro->isChecked();
     result.options.custom_dict = m_customDict->isChecked();
+    result.options.auto_learn_apps = m_autoLearnApps->isChecked();
     result.options.bracket_shortcuts = m_bracketShortcuts->isChecked();
     result.options.candidates = m_candidates->isChecked();
 
@@ -631,6 +776,14 @@ nexkey::Settings SettingsDialog::settings() const
             if (!app.empty() && !mode.empty()) {
                 result.app_rules[app] = mode;
             }
+        }
+    }
+
+    result.custom_dictionary.clear();
+    for (int row = 0; row < m_dictionaryList->count(); ++row) {
+        const auto word = m_dictionaryList->item(row)->text().trimmed().toStdString();
+        if (!word.empty()) {
+            result.custom_dictionary.push_back(word);
         }
     }
 
@@ -710,6 +863,7 @@ void SettingsDialog::addAppRule()
     QStringList modes = {QStringLiteral("telex"), QStringLiteral("vni"),
                          QStringLiteral("viqr"), QStringLiteral("microsoft"),
                          QStringLiteral("preedit"), QStringLiteral("direct"),
+                         QStringLiteral("uinput"),
                          QStringLiteral("off (English)")};
     const QString mode = QInputDialog::getItem(
         this, tr("Chọn chế độ"),

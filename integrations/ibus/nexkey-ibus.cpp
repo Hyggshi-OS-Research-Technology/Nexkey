@@ -7,6 +7,7 @@
 // reloaded when it changes.
 
 #include "nexkey/Engine.hpp"
+#include "nexkey/InputStrategy.hpp"
 #include "nexkey/Settings.hpp"
 #include "nexkey/Types.hpp"
 
@@ -52,6 +53,10 @@ struct Session {
     int cursor{0};
 
     bool preedit_visible{false};
+    // Text already committed live while Direct Typing is enabled. This lets
+    // Backspace/Telex modifiers replace the current composition without an
+    // underlined IBus preedit.
+    std::string committed_text;
 
     void reload(bool force = false)
     {
@@ -74,6 +79,7 @@ struct Session {
         settings = nexkey::load_settings(path);
         engine.set_options(settings.options);
         engine.set_macros(settings.macros);
+        engine.set_custom_dictionary(settings.custom_dictionary);
         toggle = parse_toggle(settings.toggle_key);
     }
 
@@ -161,9 +167,80 @@ void commit_text(IBusEngine* engine, const std::string& text)
     ibus_engine_commit_text(engine, ibus_text_new_from_string(text.c_str()));
 }
 
+// An IBus engine must only call delete_surrounding_text when the focused
+// application provides a usable surrounding-text buffer.  Several web views
+// accept key events but do not implement it; direct rewriting there loses or
+// duplicates Telex characters.
+[[nodiscard]] nexkey::InputCapabilities capabilities_of(IBusEngine* engine,
+                                                         const Session& session)
+{
+    if (!session.settings.options.direct_typing) {
+        return {};
+    }
+    IBusText* text = nullptr;
+    guint cursor = 0;
+    guint anchor = 0;
+    ibus_engine_get_surrounding_text(engine, &text, &cursor, &anchor);
+    const bool valid = text != nullptr;
+    return {
+        .surrounding_text = valid,
+        // IBus only lets an engine issue delete-surrounding after it has
+        // requested surrounding text. A non-null response is the runtime
+        // confirmation available in the protocol.
+        .delete_surrounding = valid,
+        .commit_text = true,
+        .collapsed_cursor = valid && cursor == anchor,
+    };
+}
+
+bool can_direct_type(IBusEngine* engine, const Session& session)
+{
+    return nexkey::choose_input_strategy(session.settings.options.direct_typing,
+                                         capabilities_of(engine, session))
+        .is_direct();
+}
+
+void replace_direct_text(IBusEngine* engine, Session& session, const std::string& target)
+{
+    const std::string& old = session.committed_text;
+    std::size_t old_byte = 0;
+    std::size_t target_byte = 0;
+    std::size_t common_chars = 0;
+    // Compare whole Unicode code points; byte-wise comparison can split UTF-8
+    // characters such as ô/ó and leave corrupted text in the client.
+    while (old_byte < old.size() && target_byte < target.size()) {
+        const auto* old_ptr = old.c_str() + old_byte;
+        const auto* target_ptr = target.c_str() + target_byte;
+        if (g_utf8_get_char(old_ptr) != g_utf8_get_char(target_ptr)) {
+            break;
+        }
+        old_byte = static_cast<std::size_t>(g_utf8_next_char(old_ptr) - old.c_str());
+        target_byte = static_cast<std::size_t>(g_utf8_next_char(target_ptr) - target.c_str());
+        ++common_chars;
+    }
+
+    const auto old_chars = static_cast<std::size_t>(g_utf8_strlen(old.c_str(), -1));
+    const auto remove_chars = old_chars - common_chars;
+    if (remove_chars > 0) {
+        ibus_engine_delete_surrounding_text(engine, -static_cast<gint>(remove_chars),
+                                            static_cast<guint>(remove_chars));
+    }
+    if (target_byte < target.size()) {
+        commit_text(engine, target.substr(target_byte));
+    }
+    session.committed_text = target;
+}
+
 void update_preedit(IBusEngine* engine, Session& session)
 {
     const std::string preedit(session.engine.preedit());
+    if (can_direct_type(engine, session)) {
+        replace_direct_text(engine, session, preedit);
+        ibus_engine_update_preedit_text_with_mode(
+            engine, ibus_text_new_from_string(""), 0, FALSE, IBUS_ENGINE_PREEDIT_CLEAR);
+        session.preedit_visible = false;
+        return;
+    }
     if (preedit.empty()) {
         ibus_engine_update_preedit_text_with_mode(
             engine, ibus_text_new_from_string(""), 0, FALSE, IBUS_ENGINE_PREEDIT_CLEAR);
@@ -228,7 +305,12 @@ void update_properties(IBusEngine* engine, const Session& session)
 void commit_all(IBusEngine* engine, Session& session)
 {
     const auto step = session.engine.flush();
-    commit_text(engine, step.commit);
+    if (can_direct_type(engine, session)) {
+        // Composition has already been shown as ordinary committed text.
+        session.committed_text.clear();
+    } else {
+        commit_text(engine, step.commit);
+    }
     session.candidates.clear();
     session.cursor = 0;
     ibus_engine_hide_lookup_table(engine);
@@ -262,7 +344,12 @@ bool select_candidate(IBusEngine* engine, Session& session, guint keyval, guint 
     session.candidates.clear();
     session.cursor = 0;
     ibus_engine_hide_lookup_table(engine);
-    commit_text(engine, text);
+    if (can_direct_type(engine, session)) {
+        replace_direct_text(engine, session, text);
+        session.committed_text.clear();
+    } else {
+        commit_text(engine, text);
+    }
     update_preedit(engine, session);
     return true;
 }
@@ -310,7 +397,11 @@ void apply_mode(IBusEngine* engine, Session& session)
 {
     session.engine.set_options(session.settings.options);
     session.engine.set_macros(session.settings.macros);
+    session.engine.set_custom_dictionary(session.settings.custom_dictionary);
     session.engine.discard();
+    // In Direct Typing mode the current composition is already ordinary text
+    // in the client. Toggling modes must not delete that visible text.
+    session.committed_text.clear();
     session.candidates.clear();
     ibus_engine_hide_lookup_table(engine);
     update_preedit(engine, session);
@@ -385,7 +476,14 @@ gboolean on_process_key_event(IBusEngine* engine, guint keyval, guint /*keycode*
         commit_all(engine, session);
         return FALSE;
     }
-    commit_text(engine, step.commit);
+    const bool direct = can_direct_type(engine, session);
+    if (direct && !step.commit.empty()) {
+        replace_direct_text(engine, session, step.commit);
+        // The word and boundary character are now committed as normal text.
+        session.committed_text.clear();
+    } else if (!direct) {
+        commit_text(engine, step.commit);
+    }
     update_preedit(engine, session);
     update_lookup_table(engine, session);
     return TRUE;
@@ -421,6 +519,9 @@ void on_reset(IBusEngine* engine)
 void on_enable(IBusEngine* engine)
 {
     auto& session = *NEXKEY_IBUS_ENGINE(engine)->session;
+    // Register surrounding-text use with IBus.  Per-key checks above still
+    // choose preedit when a client has no usable buffer.
+    ibus_engine_get_surrounding_text(engine, nullptr, nullptr, nullptr);
     apply_mode(engine, session);
 }
 
@@ -450,7 +551,12 @@ void on_candidate_clicked(IBusEngine* engine, guint index, guint /*button*/, gui
     session.engine.discard();
     session.candidates.clear();
     ibus_engine_hide_lookup_table(engine);
-    commit_text(engine, text);
+    if (can_direct_type(engine, session)) {
+        replace_direct_text(engine, session, text);
+        session.committed_text.clear();
+    } else {
+        commit_text(engine, text);
+    }
     update_preedit(engine, session);
 }
 

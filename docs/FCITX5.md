@@ -129,9 +129,10 @@ The candidate window only appears while a word has more than one reading;
 ## Configure
 
 NexKey keeps its own configuration, shared with the IBus engine, the tray
-application and the CLI, instead of using the Fcitx5 configuration store. That
-is why the entry is `Configurable=False` and `fcitx5-configtool` shows no
-settings button.
+application and the CLI, instead of using the Fcitx5 configuration store. The
+gear button for NexKey in `fcitx5-configtool` opens the NexKey settings window;
+the same window is available from the tray icon or by running `nexkey-gui
+--settings`.
 
 ```bash
 nexkey-gui                                   # tray icon + settings window

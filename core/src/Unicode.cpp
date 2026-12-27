@@ -85,6 +85,17 @@ std::u32string decode(std::string_view text)
             ++index;
             continue;
         }
+        // Reject overlong encodings, UTF-16 surrogates (U+D800..U+DFFF) and
+        // code points beyond Unicode's maximum (U+10FFFF).
+        const bool overlong = (length == 2 && code_point < 0x80U) ||
+                              (length == 3 && code_point < 0x800U) ||
+                              (length == 4 && code_point < 0x10000U);
+        const bool surrogate = code_point >= 0xD800U && code_point <= 0xDFFFU;
+        if (overlong || surrogate || code_point > 0x10FFFFU) {
+            out.push_back(kReplacementCharacter);
+            index += length;
+            continue;
+        }
         out.push_back(code_point);
         index += length;
     }

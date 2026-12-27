@@ -42,6 +42,9 @@ TEST(settings_defaults)
     EXPECT_EQ(settings.options.tone_style, nexkey::ToneStyle::Modern);
     EXPECT_TRUE(settings.options.smart_backspace);
     EXPECT_TRUE(settings.options.english_fallback);
+    // Preedit/commit is the safe default because direct replacement is not
+    // consistently supported by every Linux text client.
+    EXPECT_TRUE(settings.options.direct_typing);
     EXPECT_TRUE(settings.enabled);
     EXPECT_EQ(settings.toggle_key, std::string("Control+Shift"));
 }

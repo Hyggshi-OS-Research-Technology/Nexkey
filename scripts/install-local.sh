@@ -34,9 +34,10 @@ while [ $# -gt 0 ]; do
             cat <<'USAGE'
 Usage: scripts/install-local.sh [--prefix DIR] [--build-dir DIR] [--no-sudo]
 
-Builds NexKey in Release mode and installs it. The default prefix is
-/usr/local, which Fcitx5 already searches and which needs no package
-metadata, so no dependency is resolved by the package manager.
+Builds NexKey in Release mode and installs into /usr/local. Fcitx5 addon and
+metadata files use the standard system directories selected by Fcitx5's CMake
+configuration. No package metadata is installed, so dependencies are not
+resolved by the package manager.
 
 Run it once after editing the sources to replace an earlier installation.
 USAGE
@@ -59,6 +60,7 @@ printf '== configuring %s\n' "${build_dir}"
 cmake -S "${root}" -B "${build_dir}" \
     -DCMAKE_BUILD_TYPE=Release \
     -DCMAKE_INSTALL_PREFIX="${prefix}" \
+    -DFCITX_INSTALL_USE_FCITX_SYS_PATHS=ON \
     -DNEXKEY_BUILD_TESTS=OFF
 
 printf '\n== building\n'
@@ -66,6 +68,15 @@ cmake --build "${build_dir}" --parallel "$(nproc 2>/dev/null || echo 2)"
 
 printf '\n== installing into %s\n' "${prefix}"
 "${install_prefix[@]}" cmake --install "${build_dir}"
+
+# Older source installs placed Fcitx files under /usr/local, which can shadow
+# the distro's Fcitx paths even when the current build uses Fcitx's system
+# paths. Remove only NexKey's obsolete copies after the replacement is in.
+printf '\n== removing obsolete Fcitx copies from /usr/local\n'
+"${install_prefix[@]}" rm -f \
+    /usr/local/lib/fcitx5/nexkey.so \
+    /usr/local/share/fcitx5/addon/nexkey.conf \
+    /usr/local/share/fcitx5/inputmethod/nexkey.conf
 
 if [ "${run_check}" -eq 1 ] && [ -x "${root}/scripts/check-install.sh" ]; then
     printf '\n== checking the installation\n'

@@ -70,13 +70,24 @@ printf 'NexKey installation check for prefix %s\n' "${prefix}"
 
 section 'Addon registration'
 
-addon_conf="${prefix}/share/fcitx5/addon/nexkey.conf"
-inputmethod_conf="${prefix}/share/fcitx5/inputmethod/nexkey.conf"
+# Fcitx packages on multiarch distributions keep add-on metadata under /usr,
+# even when NexKey's commands and icons are installed into /usr/local.
+fcitx_data_dir=""
+for candidate in /usr/share/fcitx5 "${prefix}/share/fcitx5"; do
+    if [ -d "${candidate}" ]; then
+        fcitx_data_dir="${candidate}"
+        break
+    fi
+done
+fcitx_data_dir="${fcitx_data_dir:-${prefix}/share/fcitx5}"
+
+addon_conf="${fcitx_data_dir}/addon/nexkey.conf"
+inputmethod_conf="${fcitx_data_dir}/inputmethod/nexkey.conf"
 
 if [ -f "${addon_conf}" ]; then
     ok "${addon_conf}"
 else
-    stale="$(ls "${prefix}"/share/fcitx5/addon/nexkey*.conf 2>/dev/null | head -1)"
+    stale="$(ls "${fcitx_data_dir}"/addon/nexkey*.conf 2>/dev/null | head -1)"
     if [ -n "${stale}" ]; then
         fail "${addon_conf} is missing" \
              "found ${stale} instead: Fcitx5 takes the addon name from the file name, so a file called ${stale##*/} registers an addon that the input method entry does not point at. Reinstall NexKey: the addon must be installed as nexkey.conf"
@@ -85,7 +96,7 @@ else
     fi
 fi
 
-for stale in "${prefix}"/share/fcitx5/addon/nexkey*.conf; do
+for stale in "${fcitx_data_dir}"/addon/nexkey*.conf; do
     [ -e "${stale}" ] || continue
     [ "${stale}" = "${addon_conf}" ] && continue
     warn "leftover ${stale}" \
@@ -98,7 +109,7 @@ else
     fail "${inputmethod_conf} is missing" "the input method entry is not installed"
 fi
 
-for stale in "${prefix}"/share/fcitx5/inputmethod/nexkey*.conf; do
+for stale in "${fcitx_data_dir}"/inputmethod/nexkey*.conf; do
     [ -e "${stale}" ] || continue
     [ "${stale}" = "${inputmethod_conf}" ] && continue
     warn "leftover ${stale}" \
@@ -111,11 +122,11 @@ if [ -f "${addon_conf}" ] && [ -f "${inputmethod_conf}" ]; then
     addon="$(ini_value "${inputmethod_conf}" Addon)"
     if [ -z "${addon}" ]; then
         fail 'the input method entry has no Addon key'
-    elif [ -f "${prefix}/share/fcitx5/addon/${addon}.conf" ]; then
+    elif [ -f "${fcitx_data_dir}/addon/${addon}.conf" ]; then
         ok "input method entry points at the addon '${addon}'"
     else
         fail "the input method entry points at '${addon}', which has no addon file" \
-             "Fcitx5 drops such an entry without a message; the addon has to be installed as ${prefix}/share/fcitx5/addon/${addon}.conf"
+             "Fcitx5 drops such an entry without a message; the addon has to be installed as ${fcitx_data_dir}/addon/${addon}.conf"
     fi
 
     for key in Name LangCode; do
@@ -141,7 +152,8 @@ fi
 library="${library:-nexkey}"
 
 shared_object=""
-for directory in "${prefix}"/lib/*/fcitx5 "${prefix}"/lib/fcitx5 "${prefix}"/lib64/fcitx5; do
+for directory in /usr/lib/*/fcitx5 /usr/lib/fcitx5 /usr/lib64/fcitx5 \
+                 "${prefix}"/lib/*/fcitx5 "${prefix}"/lib/fcitx5 "${prefix}"/lib64/fcitx5; do
     if [ -f "${directory}/${library}.so" ]; then
         shared_object="${directory}/${library}.so"
         break
@@ -174,8 +186,8 @@ if [ -n "${shared_object}" ]; then
         fi
     fi
 else
-    fail "no ${library}.so below ${prefix}/lib" \
-         "the addon library is missing; looked in lib/fcitx5 and lib/<triplet>/fcitx5"
+    fail "no ${library}.so in Fcitx5's library directories" \
+         "the addon library is missing; looked in /usr/lib and ${prefix}/lib"
 fi
 
 section 'Icons and desktop entry'
@@ -208,11 +220,9 @@ section 'Runtime state'
 if command -v fcitx5-remote >/dev/null 2>&1; then
     if fcitx5-remote --check >/dev/null 2>&1; then
         ok 'Fcitx5 is running'
-        warn 'Fcitx5 was started before the files were installed' \
-             'run "fcitx5 -d --replace" once, then add NexKey in fcitx5-configtool'
         profile="${XDG_CONFIG_HOME:-${HOME}/.config}/fcitx5/profile"
         if [ -f "${profile}" ]; then
-            if grep -qx 'nexkey' "${profile}"; then
+            if grep -Eq '^Name=nexkey$' "${profile}"; then
                 ok 'nexkey is part of an input method group'
             else
                 warn 'nexkey is not in an input method group yet' \

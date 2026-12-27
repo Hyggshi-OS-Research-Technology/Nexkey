@@ -138,7 +138,8 @@ void TrayApplication::buildMenu()
 
     m_menu->addSeparator();
 
-    m_directTypingAction = m_menu->addAction(tr("Direct Typing (Gõ trực tiếp không gạch chân)"));
+    m_directTypingAction = m_menu->addAction(
+        tr("Gõ trực tiếp khi ứng dụng hỗ trợ thay chữ"));
     m_directTypingAction->setCheckable(true);
     connect(m_directTypingAction, &QAction::triggered, this, [this](bool checked) {
         updateOption([checked](nexkey::Settings& s) { s.options.direct_typing = checked; });

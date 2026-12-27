@@ -9,6 +9,7 @@
 #include <string>
 #include <string_view>
 #include <unordered_map>
+#include <unordered_set>
 #include <vector>
 
 namespace nexkey {
@@ -89,15 +90,24 @@ public:
         return m_macros;
     }
 
+    /// Words in the personal dictionary are kept composed even when automatic
+    /// non-Vietnamese restoration would normally return the raw keystrokes.
+    void set_custom_dictionary(std::vector<std::string> words);
+
 private:
     void recompute();
     void reset_state();
 
     Options m_options;
     std::unordered_map<std::string, std::string> m_macros;
+    std::unordered_set<std::string> m_custom_dictionary;
     std::string m_raw;
     std::string m_preedit;
     std::vector<std::string> m_history;
+    /// Once a non-Vietnamese fallback word is edited with Backspace, keep it
+    /// literal until the word ends so Backspace does not resurrect diacritics
+    /// (for example "dds" -> Backspace -> "dd", not "ddsđ").
+    bool m_literal_mode{false};
 };
 
 } // namespace nexkey

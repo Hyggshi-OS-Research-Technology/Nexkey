@@ -135,3 +135,9 @@ TEST(telex_sentences)
     EXPECT_EQ(type_text("tieengs "), std::string("ti\u1EBFng "));
     EXPECT_EQ(type_text("a.b"), std::string("a.b"));
 }
+
+TEST(telex_z_removes_diacritics_freely)
+{
+    EXPECT_EQ(render_word("aaz"), std::string("a"));
+    EXPECT_EQ(render_word("eez"), std::string("e"));
+}

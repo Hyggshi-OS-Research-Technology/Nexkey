@@ -328,10 +328,28 @@ ParsedWord parse_telex(std::string_view raw, const Options& options, bool simple
             continue;
         }
 
-        if (lower == 'z' && word.tone != Tone::None) {
-            word.tone = Tone::None;
-            word.tone_trigger = ' ';
-            continue;
+        if (lower == 'z') {
+            // Telex Z is a free diacritic remover: remove the tone first,
+            // then remove the most recently applied vowel/D-stroke mark.
+            // Mark the word as escaped so english_fallback does not revert an
+            // explicit user edit (e.g. tieengszz -> tieng, aszz -> az) back
+            // to raw Telex keystrokes.
+            if (word.tone != Tone::None) {
+                word.tone = Tone::None;
+                word.tone_trigger = ' ';
+                word.escaped = true;
+                continue;
+            }
+            auto marked = std::find_if(word.letters.rbegin(), word.letters.rend(),
+                                       [](const ParsedLetter& letter) {
+                                           return letter.mark != Mark::None;
+                                       });
+            if (marked != word.letters.rend()) {
+                marked->mark = Mark::None;
+                marked->trigger = ' ';
+                word.escaped = true;
+                continue;
+            }
         }
 
         append_literal(word, key);

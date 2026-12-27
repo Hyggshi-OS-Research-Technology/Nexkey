@@ -21,6 +21,7 @@ nexkey-tests       tests/
 | `nexkey/Engine.hpp` | Keystroke state machine (`type`, `backspace`, `flush`) |
 | `nexkey/Converter.hpp` | Conversion between Unicode, NFD, TCVN3 and VIQR |
 | `nexkey/Settings.hpp` | INI configuration reader and writer |
+| `nexkey/InputStrategy.hpp` | Chooses Direct or Preedit from runtime transport capabilities |
 | `nexkey/Unicode.hpp` | UTF-8 and UTF-32 helpers |
 
 Internal translation units:
@@ -61,6 +62,26 @@ history stack of raw keystrokes used by the smart backspace. Word boundaries
 new word. `flush` commits the pending composition, `discard` drops it.
 
 ## Frontends
+
+### Input capability detection
+
+The Telex engine only converts keystrokes into a composition. It never knows
+which application, toolkit, or input framework owns the focused field. Each
+frontend reports its runtime transport capabilities through
+`nexkey::InputCapabilities` and the shared `choose_input_strategy` function
+selects one of two paths:
+
+1. **Direct** requires a current surrounding-text buffer, a confirmed
+   delete-surrounding operation, commit support, and a collapsed cursor. It
+   can therefore rewrite `me` to `mê`, update `tieengs` to `tiếng`, and keep
+   Backspace synchronized with the document.
+2. **Preedit** is selected whenever one of those capabilities is missing or
+   stale, or while the client holds a selection. The frontend shows the same
+   composition with a valid preedit cursor and commits it at a word boundary.
+
+Application rules can explicitly choose preedit, but cannot force Direct over
+a failed runtime capability check. Fcitx5 reads its surrounding-text capability
+and IBus requests its surrounding buffer; both feed the same core policy.
 
 ### Fcitx5 addon
 

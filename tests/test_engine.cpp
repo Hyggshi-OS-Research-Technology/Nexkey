@@ -156,3 +156,18 @@ TEST(engine_emoji_shortcuts)
     EXPECT_FALSE(engine.composing());
 }
 
+
+TEST(engine_backspace_removes_modified_vowel_as_one_unit)
+{
+    nexkey::Engine engine;
+    feed(engine, "goo");
+    EXPECT_EQ(engine.preedit(), std::string("g\u00F4"));
+    static_cast<void>(engine.backspace());
+    EXPECT_EQ(engine.preedit(), std::string("g"));
+
+    engine.discard();
+    feed(engine, "gee");
+    EXPECT_EQ(engine.preedit(), std::string("g\u00EA"));
+    static_cast<void>(engine.backspace());
+    EXPECT_EQ(engine.preedit(), std::string("g"));
+}

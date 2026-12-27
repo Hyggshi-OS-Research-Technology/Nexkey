@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.21)
 
 project(NexKey
-    VERSION 2.0.0
+    VERSION 2.1.1
     DESCRIPTION "Vietnamese input method for Linux"
     HOMEPAGE_URL "https://github.com/Hyggshi-OS-Research-Technology/Nexkey"
     LANGUAGES CXX
@@ -24,11 +24,25 @@ endif()
 
 option(NEXKEY_BUILD_CLI "Build the nexkey command line tool" ON)
 option(NEXKEY_BUILD_TESTS "Build and register the unit tests" ON)
+option(NEXKEY_BUILD_BENCHMARKS "Build the keystroke benchmark executable" OFF)
+option(NEXKEY_BUILD_FUZZER "Build the standalone engine fuzz smoke target" OFF)
 option(NEXKEY_BUILD_GUI "Build the Qt6 tray application" ON)
 option(NEXKEY_BUILD_FCITX5 "Build the Fcitx5 input method addon" ON)
+option(NEXKEY_BUILD_UINPUT "Build nexkey-uinput-server (error-free direct typing)" ON)
 option(NEXKEY_BUILD_IBUS "Build the IBus input method engine" ON)
 option(NEXKEY_WARNINGS_AS_ERRORS "Treat compiler warnings as errors" OFF)
 option(NEXKEY_INSTALL_DOCS "Install documentation and license files" ON)
+set(NEXKEY_SANITIZERS "" CACHE STRING "Optional sanitizers to enable (e.g. address,undefined or thread)")
+
+if(NEXKEY_SANITIZERS)
+    if(MSVC)
+        message(WARNING "NEXKEY_SANITIZERS is only supported with GCC/Clang")
+    else()
+        add_compile_options("-fsanitize=${NEXKEY_SANITIZERS}" "-fno-omit-frame-pointer")
+        add_link_options("-fsanitize=${NEXKEY_SANITIZERS}")
+        message(STATUS "NexKey: sanitizers enabled (${NEXKEY_SANITIZERS})")
+    endif()
+endif()
 
 add_subdirectory(core)
 
@@ -54,6 +68,10 @@ if(NEXKEY_BUILD_FCITX5)
     else()
         message(WARNING "Fcitx5Core not found: the Fcitx5 addon is skipped")
     endif()
+endif()
+
+if(NEXKEY_BUILD_UINPUT AND NEXKEY_BUILD_FCITX5)
+    add_subdirectory(integrations/uinput)
 endif()
 
 if(NEXKEY_BUILD_IBUS)

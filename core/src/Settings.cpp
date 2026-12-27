@@ -134,6 +134,8 @@ Settings load_settings(const std::filesystem::path& path)
                 settings.options.capitalize_macro = parse_bool(value, settings.options.capitalize_macro);
             } else if (key == "custom_dict" || key == "custom_dictionary") {
                 settings.options.custom_dict = parse_bool(value, settings.options.custom_dict);
+            } else if (key == "auto_learn_apps") {
+                settings.options.auto_learn_apps = parse_bool(value, settings.options.auto_learn_apps);
             }
         } else if (section == "macro") {
             if (key == "time_format") {
@@ -200,6 +202,7 @@ bool save_settings(const Settings& settings, const std::filesystem::path& path)
          << "macro_enabled=" << (settings.options.macro_enabled ? "true" : "false") << '\n'
          << "capitalize_macro=" << (settings.options.capitalize_macro ? "true" : "false") << '\n'
          << "custom_dict=" << (settings.options.custom_dict ? "true" : "false") << '\n'
+         << "auto_learn_apps=" << (settings.options.auto_learn_apps ? "true" : "false") << '\n'
          << "\n[macro]\n"
          << "time_format=" << settings.time_format << '\n'
          << "date_format=" << settings.date_format << '\n'
@@ -524,6 +527,8 @@ private:
                 out.options.capitalize_macro = parse_bool();
             } else if (k == "custom_dict") {
                 out.options.custom_dict = parse_bool();
+            } else if (k == "auto_learn_apps") {
+                out.options.auto_learn_apps = parse_bool();
             } else if (k == "toggle_key") {
                 out.toggle_key = parse_string();
             } else if (k == "show_tray_icon") {
@@ -636,6 +641,7 @@ std::string export_backup_json(const Settings& settings)
     ss << "    \"macro_enabled\": " << (settings.options.macro_enabled ? "true" : "false") << ",\n";
     ss << "    \"capitalize_macro\": " << (settings.options.capitalize_macro ? "true" : "false") << ",\n";
     ss << "    \"custom_dict\": " << (settings.options.custom_dict ? "true" : "false") << ",\n";
+    ss << "    \"auto_learn_apps\": " << (settings.options.auto_learn_apps ? "true" : "false") << ",\n";
     ss << "    \"toggle_key\": \"" << escape_json(settings.toggle_key) << "\",\n";
     ss << "    \"show_tray_icon\": " << (settings.show_tray_icon ? "true" : "false") << ",\n";
     ss << "    \"start_with_system\": " << (settings.start_with_system ? "true" : "false") << ",\n";

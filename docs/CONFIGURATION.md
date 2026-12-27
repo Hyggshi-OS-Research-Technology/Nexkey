@@ -33,6 +33,7 @@ spell_check=true
 macro_enabled=true
 capitalize_macro=true
 custom_dict=false
+auto_learn_apps=true
 
 [macro]
 time_format=%H:%M:%S
@@ -74,13 +75,14 @@ shortcut and the bracket shortcuts. `microsoft` layout uses the Windows Telex pr
 
 | Key | Values | Default | Meaning |
 | --- | --- | --- | --- |
-| `direct_typing` | `true`, `false` | `true` | Direct typing without preedit underlines (Non-preedit) |
+| `direct_typing` | `true`, `false` | `true` | Prefer direct replacement without an underline when the application supports safe surrounding-text edits. NexKey falls back to preedit otherwise. See [UINPUT.md](UINPUT.md). |
 | `smart_backspace` | `true`, `false` | `true` | Skip keystrokes that had no visible effect when deleting |
 | `english_fallback` | `true`, `false` | `true` | Auto-restore raw keystrokes when typing non-Vietnamese words |
 | `spell_check` | `true`, `false` | `true` | Enable dictionary-based spell checking and plausibility |
 | `macro_enabled` | `true`, `false` | `true` | Enable macro shorthand expansion |
 | `capitalize_macro` | `true`, `false` | `true` | Auto-capitalize macro expansions when abbreviation is capitalized |
 | `custom_dict` | `true`, `false` | `false` | Enable personal custom dictionary |
+| `auto_learn_apps` | `true`, `false` | `true` | Remember applications that report no safe text replacement channel and use preedit for them thereafter |
 | `bracket_shortcuts` | `true`, `false` | `true` | `[`, `]`, `{`, `}` produce the horned vowels in Telex |
 | `candidates` | `true`, `false` | `false` | Show the word selection window with the alternative readings |
 
@@ -103,6 +105,11 @@ Per-application input rules. Examples:
 - `code=telex` (always use Telex in VS Code)
 - `gnome-terminal=off` (bypass Vietnamese composition in terminal)
 - `firefox=vni` (use VNI when browsing)
+- `code=uinput` (direct typing through nexkey-uinput-server, see [UINPUT.md](UINPUT.md);
+  `uinput:8` sets the pause between keys to 8 ms, `uinput:8:20` adds a 20 ms wait before
+  the final key for applications that apply deletions late)
+- `terminal=preedit` / `app=direct` (force preedit, or direct typing through
+  `deleteSurroundingText`)
 
 ### `[custom_dictionary]`
 
@@ -224,7 +231,7 @@ Example `nexkey_backup.json`:
 
 ```json
 {
-  "version": "2.0.0",
+  "version": "2.1.1",
   "main_settings": {
     "method": "telex",
     "tone_style": "modern",
